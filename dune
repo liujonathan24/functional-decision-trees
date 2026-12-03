@@ -1,0 +1,8 @@
+; Project-wide settings.
+; In the default "dev" profile, dune makes most warnings into errors.
+; That is painful while files are full of stubs, so warnings stay warnings,
+; except warning 8 (non-exhaustive pattern match), which is always a bug.
+(env
+ (dev
+  (flags
+   (:standard -warn-error -a+8))))
