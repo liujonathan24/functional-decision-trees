@@ -1,4 +1,4 @@
-(* See tree.mli for what each function must do. *)
+(* Specs are in tree.mli. *)
 
 type 'p t =
   | Leaf of 'p

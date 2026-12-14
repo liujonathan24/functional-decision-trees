@@ -1,6 +1,5 @@
-(* See metric.mli for what each module must do.
-   The module types are written again here: a .ml file must define
-   everything that its .mli declares. *)
+(* Specs are in metric.mli. The module types are repeated here because the
+   .ml has to define everything the .mli declares. *)
 
 module type S = sig
   type label
@@ -14,29 +13,29 @@ module type CLASSIFICATION = sig
   val of_proportions : float list -> float
 end
 
+let sum (xs : float list) : float = List.fold_left (fun acc x -> acc +. x) 0. xs
+
 module Gini = struct
   let name = "gini"
 
-  (* 1 - sum (p * p) *)
+  (* 1 - sum of p^2 *)
   let of_proportions (ps : float list) : float =
-    1. -. List.fold_left (fun acc p -> acc +. (p *. p)) 0. ps
+    1. -. sum (List.map (fun p -> p *. p) ps)
 end
 
 module Entropy = struct
   let name = "entropy"
 
-  (* - sum (p * log2 p) *)
+  (* - sum of p * log2 p. Every p is > 0, so log2 p is defined. *)
   let of_proportions (ps : float list) : float =
-    let log2 x = log x /. log 2. in
-    -.List.fold_left (fun acc p -> acc +. (p *. log2 p)) 0. ps
+    sum (List.map (fun p -> -.(p *. Float.log2 p)) ps)
 end
 
 module Misclassification = struct
   let name = "misclassification"
 
-  (* 1 - max p *)
-  let of_proportions (ps : float list) : float =
-    1. -. List.fold_left max 0. ps
+  (* 1 - the largest p *)
+  let of_proportions (ps : float list) : float = 1. -. List.fold_left max 0. ps
 end
 
 module Of_classification (C : CLASSIFICATION) (L : Map.OrderedType) = struct
@@ -44,26 +43,21 @@ module Of_classification (C : CLASSIFICATION) (L : Map.OrderedType) = struct
 
   let name = C.name
 
-  module Counts = Map.Make (L)
+  (* Add one to the count of [y] in a list of (label, count) pairs. *)
+  let rec add (y : label) (counts : (label * int) list) : (label * int) list =
+    match counts with
+    | [] -> [ (y, 1) ]
+    | (z, n) :: rest ->
+        if L.compare y z = 0 then (z, n + 1) :: rest else (z, n) :: add y rest
 
-  (* p_k = count_k / n, then C.of_proportions [p_1; ...; p_k] *)
   let impurity (ys : label list) : float =
     match ys with
     | [] -> 0.
     | _ ->
-        let counts =
-          List.fold_left
-            (fun m y ->
-              Counts.update y
-                (function None -> Some 1 | Some c -> Some (c + 1))
-                m)
-            Counts.empty ys
-        in
+        let counts = List.fold_left (fun acc y -> add y acc) [] ys in
         let total = float_of_int (List.length ys) in
-        let proportions =
-          Counts.fold (fun _ c acc -> (float_of_int c /. total) :: acc) counts []
-        in
-        C.of_proportions proportions
+        let ps = List.map (fun (_, n) -> float_of_int n /. total) counts in
+        C.of_proportions ps
 end
 
 module Variance = struct
@@ -71,12 +65,12 @@ module Variance = struct
 
   let name = "variance"
 
-  (* sum ((y - mean)^2) / n *)
+  (* mean of (y - mean)^2, dividing by n *)
   let impurity (ys : label list) : float =
     match ys with
     | [] -> 0.
     | _ ->
         let n = float_of_int (List.length ys) in
-        let mean = List.fold_left ( +. ) 0. ys /. n in
-        List.fold_left (fun acc y -> acc +. ((y -. mean) ** 2.)) 0. ys /. n
+        let mean = sum ys /. n in
+        sum (List.map (fun y -> (y -. mean) *. (y -. mean)) ys) /. n
 end

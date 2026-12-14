@@ -1,4 +1,4 @@
-(* See learner.mli for what each function must do. *)
+(* Specs are in learner.mli. *)
 
 type params = {
   max_depth : int option;
@@ -31,16 +31,15 @@ end
 module Make (M : Metric.S) = struct
   type label = M.label
 
-  (* Hint: use [M.impurity]. *)
   let gain ~parent:(_ : label list) ~yes:(_ : label list) ~no:(_ : label list)
       : float =
     failwith "TODO: Learner.Make.gain"
 
-  (* Hint: [Question.candidates], [Dataset.partition], [gain]. *)
+  (* try every Question.candidates split, keep the one with max gain *)
   let best_question (_ : label Dataset.t) : (Question.t * float) option =
     failwith "TODO: Learner.Make.best_question"
 
-  (* Hint: write a recursive helper that also takes the current depth. *)
+  (* recursive helper that carries the current depth, for max_depth *)
   let train ?(params = default_params) ~leaf:(_ : label list -> 'p)
       (_ : label Dataset.t) : 'p Tree.t =
     ignore params;
