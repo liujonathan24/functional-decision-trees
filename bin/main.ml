@@ -24,7 +24,7 @@ let () =
 
   (* 4. Cross-validate. *)
   let scores =
-    Eval.cross_validate ~strategy:(Resample.kfold ~seed:326 ~k:5) ~fit
+    Eval.cross_validate ~strategy:(Resample.kfold (Some 326) 5) ~fit
       ~score:Eval.accuracy data
   in
   List.iteri (fun i s -> Printf.printf "fold %d: accuracy %.3f\n" i s) scores;

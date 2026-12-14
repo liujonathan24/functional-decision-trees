@@ -90,16 +90,16 @@ let () =
 
 let () =
   section "Resample";
-  check "kfold: k folds" (fun () -> List.length (Resample.kfold ~seed:0 ~k:3 (ten ())) = 3);
+  check "kfold: k folds" (fun () -> List.length (Resample.kfold (Some 0) 3 (ten ())) = 3);
   check "kfold: train + test = all rows, in each fold" (fun () ->
       List.for_all
         (fun { Resample.train; test } -> sorted (ids train @ ids test) = List.init 10 Fun.id)
-        (Resample.kfold ~seed:0 ~k:3 (ten ())));
+        (Resample.kfold (Some 0) 3 (ten ())));
   check "kfold: each row is tested exactly once" (fun () ->
-      let folds = Resample.kfold ~seed:0 ~k:3 (ten ()) in
+      let folds = Resample.kfold (Some 0) 3 (ten ()) in
       sorted (List.concat_map (fun f -> ids f.Resample.test) folds) = List.init 10 Fun.id);
   check "holdout: 30% test" (fun () ->
-      match Resample.holdout ~seed:0 ~test_fraction:0.3 (ten ()) with
+      match Resample.holdout (Some 0) 0.3 (ten ()) with
       | [ f ] -> Dataset.length f.test = 3 && Dataset.length f.train = 7
       | _ -> false);
   check "leave_one_out" (fun () ->
@@ -108,13 +108,13 @@ let () =
   check "stratified_kfold keeps proportions" (fun () ->
       List.for_all
         (fun f -> List.length (List.filter (( = ) "a") (Dataset.labels f.Resample.test)) = 1)
-        (Resample.stratified_kfold ~seed:0 ~k:5 (ten ())));
+        (Resample.stratified_kfold (Some 0) 5 (ten ())));
   check "bootstrap: train has n rows, test is out of bag" (fun () ->
       List.for_all
         (fun { Resample.train; test } ->
           Dataset.length train = 10
           && List.for_all (fun i -> not (List.mem i (ids train))) (ids test))
-        (Resample.bootstrap ~seed:0 ~rounds:3 (ten ())))
+        (Resample.bootstrap (Some 0) 3 (ten ())))
 
 (* ---------- Question ---------- *)
 
@@ -194,9 +194,7 @@ let () =
       in
       Eval.mean_squared_error (fun _ -> 0.) d =~ 5.);
   check "cross_validate: one score per fold" (fun () ->
-      (* No ?seed here: OCaml drops the optional argument because the
-         expected type of ~strategy is known. *)
-      Eval.cross_validate ~strategy:(Resample.kfold ~k:5) ~fit:(fun _ _ -> "a")
+      Eval.cross_validate ~strategy:(Resample.kfold None 5) ~fit:(fun _ _ -> "a")
         ~score:Eval.accuracy (ten ())
       |> List.length = 5);
   check "mean_and_std" (fun () ->

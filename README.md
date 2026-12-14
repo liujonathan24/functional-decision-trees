@@ -72,7 +72,7 @@ let data = Dataset.of_csv "data/toy.csv"
 let fit d = Tree.predict (Gini_learner.train ~leaf:Learner.majority d)
 
 let scores =
-  Eval.cross_validate ~strategy:(Resample.kfold ~k:5) ~fit ~score:Eval.accuracy data
+  Eval.cross_validate ~strategy:(Resample.kfold None 5) ~fit ~score:Eval.accuracy data
 ```
 
 ## Design
