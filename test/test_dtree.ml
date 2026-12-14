@@ -153,7 +153,7 @@ let () =
   check "num_leaves" (fun () -> Tree.num_leaves hand_tree = 3);
   check "map" (fun () -> Tree.predict (Tree.map String.uppercase_ascii hand_tree) [| Num 1.; Cat "x" |] = "A");
   check "fold can count leaves" (fun () ->
-      Tree.fold ~leaf:(fun _ -> 1) ~node:(fun _ l r -> l + r) hand_tree = 3)
+      Tree.fold (fun _ -> 1) (fun _ l r -> l + r) hand_tree = 3)
 
 (* ---------- Learner ---------- *)
 
