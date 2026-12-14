@@ -26,11 +26,13 @@ val num_leaves : 'p t -> int
 val map : ('a -> 'b) -> 'a t -> 'b t
 (** Apply a function to each leaf payload. The questions do not change. *)
 
-val fold : leaf:('p -> 'acc) -> node:(Question.t -> 'acc -> 'acc -> 'acc) -> 'p t -> 'acc
-(** [fold ~leaf ~node t] replaces each [Leaf p] with [leaf p] and each
+val fold : ('p -> 'acc) -> (Question.t -> 'acc -> 'acc -> 'acc) -> 'p t -> 'acc
+(** [fold leaf node t] replaces each [Leaf p] with [leaf p] and each
     [Node] with [node question yes_result no_result]. You can write
     [depth], [size], [num_leaves] and [map] with [fold]. *)
 
-val to_string : ?feature_names:string array -> ('p -> string) -> 'p t -> string
-(** A multi-line drawing of the tree, one node per line, indented by depth.
-    The function prints a leaf payload. *)
+val to_string : string array option -> ('p -> string) -> 'p t -> string
+(** [to_string feature_names show t] is a multi-line drawing of the tree,
+    one node per line, indented by depth. [show] prints a leaf payload.
+    Pass [Some names] to print feature names, or [None] to print
+    ["x0"], ["x1"], ... *)

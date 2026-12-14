@@ -34,4 +34,4 @@ let () =
   (* 5. Train on all the data and show the tree. *)
   let tree = Gini_learner.train ~params ~leaf:Learner.majority data in
   print_endline
-    (Tree.to_string ~feature_names:(Dataset.feature_names data) Fun.id tree)
+    (Tree.to_string (Some (Dataset.feature_names data)) Fun.id tree)
