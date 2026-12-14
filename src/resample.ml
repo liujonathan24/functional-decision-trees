@@ -1,5 +1,5 @@
-(* See resample.mli for what each function must do.
-   Hint: build each fold with [Dataset.subset] and lists of positions. *)
+(* Specs are in resample.mli. Folds are built with Dataset.subset from
+   lists of positions, so no rows are copied. *)
 
 type 'y fold = { train : 'y Dataset.t; test : 'y Dataset.t }
 type 'y strategy = 'y Dataset.t -> 'y fold list

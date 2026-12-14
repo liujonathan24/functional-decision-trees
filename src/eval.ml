@@ -1,4 +1,4 @@
-(* See eval.mli for what each function must do. *)
+(* Specs are in eval.mli. *)
 
 type 'y predictor = Dataset.row -> 'y
 

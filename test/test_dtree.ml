@@ -1,14 +1,12 @@
-(* Tests for the library. Each test is a [unit -> bool].
+(* Tests for the dtree library. Run with: make test
 
-   A test that reaches an unfinished stub (failwith "TODO: ...") is counted
-   as TODO, not as FAIL. So this file is also a spec: as you fill in the
-   stubs, the TODO count goes down and the PASS count goes up.
-
-   Run with: make test *)
+   Each test is a [unit -> bool]. A test that hits an unimplemented
+   function (failwith "TODO: ...") is reported as TODO instead of FAIL, so
+   the summary line also shows how much is left to implement. *)
 
 open Dtree
 
-(* ---------- A very small test runner ---------- *)
+(* ---------- Test runner ---------- *)
 
 let passed = ref 0
 let failed = ref 0
@@ -28,7 +26,8 @@ let section name = Printf.printf "\n%s\n" name
 let ( =~ ) a b = Float.abs (a -. b) < 1e-9
 
 (* ---------- Test data ----------
-   Functions, not values: a value would call a stub when this file loads. *)
+   Thunks rather than values, so an exception while building the data is
+   caught by [check] instead of stopping the whole file. *)
 
 let ex size color label = { Dataset.features = [| Num size; Cat color |]; label }
 
@@ -195,8 +194,8 @@ let () =
       in
       Eval.mean_squared_error (fun _ -> 0.) d =~ 5.);
   check "cross_validate: one score per fold" (fun () ->
-      (* [Resample.kfold ~k:5] with no seed: the optional argument is
-         dropped because the expected type is known. *)
+      (* No ?seed here: OCaml drops the optional argument because the
+         expected type of ~strategy is known. *)
       Eval.cross_validate ~strategy:(Resample.kfold ~k:5) ~fit:(fun _ _ -> "a")
         ~score:Eval.accuracy (ten ())
       |> List.length = 5);

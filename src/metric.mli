@@ -6,10 +6,9 @@
     There are two interfaces:
     - {!S} is the full interface that the learner needs.
     - {!CLASSIFICATION} is a smaller interface. Most classification
-      metrics (Gini, entropy, ...) only look at the class proportions. You
-      write only that part, and the functor {!Of_classification} makes a
-      full {!S} from it. (This is the OCaml version of "a subclass only
-      overrides one method".) *)
+      metrics (Gini, entropy, ...) only look at the class proportions, so
+      they implement just [of_proportions] and the functor
+      {!Of_classification} builds a full {!S} from it. *)
 
 (** The interface that every metric gives to the learner. *)
 module type S = sig

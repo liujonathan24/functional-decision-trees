@@ -1,54 +1,55 @@
 # functional-decision-trees
 
-Decision trees in OCaml. The design uses modules, signatures and functors.
+COS 326 final project: decision trees in OCaml, built from modules,
+signatures and functors.
+
+The library trains CART-style classification and regression trees. The
+impurity metric is a functor argument, a dataset is a view (shared rows plus
+an index array) so splitting never copies rows, and the evaluation code
+(k-fold, bootstrap, ...) works with any model that maps a row to a
+prediction.
 
 ## Setup
 
-You need OCaml (4.14 or later), dune and, if you want them, utop and an editor
-plugin. The usual way is opam:
+Needs OCaml 4.14 or later and dune. With opam:
 
 ```bash
 opam init                       # first time only
-opam switch create . 5.2.0      # local switch in ./_opam (or use an existing switch)
+opam switch create . 5.2.0      # or use an existing switch
 eval $(opam env)
-make deps                       # installs what the .opam file lists
-opam install utop ocaml-lsp-server ocamlformat   # optional tools
+make deps
+opam install utop ocaml-lsp-server ocamlformat   # optional
 ```
 
 ## Commands
 
-| Command     | What it does                                              |
-|-------------|-----------------------------------------------------------|
-| `make`      | Compile everything (`dune build`)                         |
-| `make test` | Run `test/test_dtree.ml`. Unfinished stubs show as `TODO` |
-| `make run`  | Run the demo `bin/main.ml` on `data/toy.csv`              |
-| `make utop` | Open utop with the library loaded                         |
-| `make fmt`  | Format the code (needs ocamlformat)                       |
-| `make clean`| Remove `_build/`                                          |
+| Command      | What it does                                                   |
+|--------------|----------------------------------------------------------------|
+| `make`       | Build everything (`dune build`)                                |
+| `make test`  | Run `test/test_dtree.ml`; unimplemented functions show as TODO |
+| `make run`   | Run the demo `bin/main.ml` on `data/toy.csv`                   |
+| `make utop`  | Open utop with the library loaded                              |
+| `make fmt`   | Format the code (needs ocamlformat)                            |
+| `make clean` | Remove `_build/`                                               |
 
 ## Layout
 
 ```
-dune-project, dune        build configuration (dune generates the .opam file)
-src/                      the library "dtree"; each module has a .mli (interface) and a .ml
-  dataset.mli             (3) data: rows, labels, cheap views of a dataset
-  resample.mli            (3) splits of the data: holdout, k-fold, stratified, bootstrap, ...
-  metric.mli              (2) impurity metrics: Gini, entropy, variance, or your own
-  question.mli            (1) the test at an inner node, e.g. "size <= 2.5"
-  tree.mli                (1) the tree data type and prediction
-  learner.mli             (1) training: a functor over the metric
-  eval.mli                accuracy, MSE, cross-validation
-bin/main.ml               demo: load CSV -> cross-validate -> print the tree
-test/test_dtree.ml        tests; they are also the spec for the stubs
-data/toy.csv              a small made-up dataset
+src/                  the library (dtree); each module has an .mli and an .ml
+  dataset             rows, labels, and cheap views of a dataset
+  metric              impurity metrics: Gini, entropy, misclassification, variance
+  question            the test at an inner node, e.g. "size <= 2.5"
+  tree                the tree type and prediction
+  learner             training, as a functor over the metric
+  resample            train/test splits: holdout, k-fold, stratified, LOO, bootstrap
+  eval                accuracy, MSE, cross-validation
+bin/main.ml           demo: load a CSV, cross-validate, print the tree
+test/test_dtree.ml    tests
+data/toy.csv          small made-up fruit dataset
 ```
 
-Start with the `.mli` files. They say what each function must do. The `.ml`
-files are stubs (`failwith "TODO: ..."`). Fill them in, and `make test`
-shows the progress.
-
-A good order: `Metric` -> `Dataset` -> `Question` -> `Tree` -> `Learner` ->
-`Resample` -> `Eval`.
+The `.mli` files document every function. Implementation order:
+Metric -> Dataset -> Question -> Tree -> Learner -> Resample -> Eval.
 
 ## How the pieces connect
 
@@ -64,8 +65,8 @@ Dataset.t --> Learner.Make(M).train --> 'p Tree.t --> Tree.predict --> predictor
 ```ocaml
 open Dtree
 
-module Gini = Metric.Of_classification (Metric.Gini) (String)  (* 1. pick a metric *)
-module Gini_learner = Learner.Make (Gini)                       (* 2. make a learner *)
+module Gini = Metric.Of_classification (Metric.Gini) (String)
+module Gini_learner = Learner.Make (Gini)
 
 let data = Dataset.of_csv "data/toy.csv"
 let fit d = Tree.predict (Gini_learner.train ~leaf:Learner.majority d)
@@ -74,52 +75,41 @@ let scores =
   Eval.cross_validate ~strategy:(Resample.kfold ~k:5) ~fit ~score:Eval.accuracy data
 ```
 
-## "Classes and inheritance" in OCaml
+## Design
 
-OCaml has classes, but idiomatic OCaml (and COS 326) uses the module system.
-This table maps the OOP words to the OCaml words:
+**Storing a tree vs. training one.** `Tree` is plain data plus `predict` and
+knows nothing about training; `Learner.Make` builds trees. The leaf payload
+type `'p` is a type parameter, so the same learner can produce class labels
+(`~leaf:Learner.majority`), class probabilities (`~leaf:Learner.distribution`)
+or regression values (`~leaf:Learner.mean`).
 
-| OOP idea                              | OCaml version                                 | Where in this project                        |
-|---------------------------------------|-----------------------------------------------|----------------------------------------------|
-| Interface / abstract class            | Module type (signature), `module type S = sig ... end` | `Metric.S`, `Metric.CLASSIFICATION`, `Learner.S` |
-| Class that implements an interface    | Module that matches the signature             | `Metric.Gini`, `Metric.Variance`             |
-| Private fields                        | Abstract type in the `.mli` (`type 'y t`)     | `Dataset.t`: nobody outside sees the views   |
-| Generic class / dependency injection  | Functor: a module that takes a module         | `Learner.Make (M : Metric.S)`                |
-| Subclass that overrides one method    | Functor that fills in the rest                | `Metric.Of_classification (C) (L)`           |
-| Inheritance of an interface           | `include S` in a signature                    | not needed yet (see below)                   |
-| Type parameter of a generic class     | `type label` in a signature, `with type label = ...` to fix it | `S with type label = L.t`   |
-| Strategy pattern                      | A plain function value                        | `Resample.strategy`, `Eval.predictor`        |
+**Pluggable metrics.** A metric is any module matching `Metric.S`
+(`type label`, `name`, `impurity`). Most classification metrics only depend
+on class proportions, so they implement the smaller `CLASSIFICATION`
+signature and `Metric.Of_classification` lifts them to a full `Metric.S`.
+Adding a metric never touches the learner.
 
-The three parts that you named:
+**Views.** `Dataset.t` is shared rows plus an array of row positions.
+`filter`, `partition`, `subset` and `shuffle` only build new position
+arrays, so the learner can partition at every node and `Resample` can make
+many folds without copying data. A split strategy is any function
+`'y Dataset.t -> 'y fold list`.
 
-1. **Store, predict, train.** `Tree` is only data plus `predict`; it knows
-   nothing about training. `Learner.Make` does the training. The leaf payload
-   type `'p` is free, so the same code can give class labels
-   (`~leaf:Learner.majority`), class probabilities (`~leaf:Learner.distribution`)
-   or regression values (`~leaf:Learner.mean`).
-2. **Arbitrary metric.** A metric is any module that matches `Metric.S`
-   (`type label`, `name`, `impurity`). For a classification metric you can
-   write only `of_proportions : float list -> float` and lift it with
-   `Metric.Of_classification`. The learner never changes.
-3. **Views and splits.** `Dataset.t` is a view: shared rows plus an index
-   array. `filter`, `partition`, `subset` and `shuffle` only make new index
-   arrays, so the learner can partition at each node and `Resample` can make
-   many folds without copies. A split strategy is any function
-   `'y Dataset.t -> 'y fold list`.
+### Modules instead of classes
 
-Later, `include` is useful if you want, for example, a signature for "any
-model" that a tree learner and a random forest both satisfy:
+We used the module system rather than OCaml's object system. Roughly:
 
-```ocaml
-module type MODEL = sig
-  type label
-  type t
-  val fit : label Dataset.t -> t
-  val predict : t -> Dataset.row -> label
-end
+| OOP idea                             | OCaml                                          | Here                                             |
+|--------------------------------------|------------------------------------------------|--------------------------------------------------|
+| Interface / abstract class           | Module type (signature)                        | `Metric.S`, `Metric.CLASSIFICATION`, `Learner.S` |
+| Class implementing an interface      | Module matching the signature                  | `Metric.Gini`, `Metric.Variance`                 |
+| Private fields                       | Abstract type in the `.mli`                    | `Dataset.t`                                      |
+| Generic class / dependency injection | Functor                                        | `Learner.Make (M : Metric.S)`                    |
+| Subclass overriding one method       | Functor that fills in the rest                 | `Metric.Of_classification (C) (L)`               |
+| Type parameter of a generic class    | `type label` + `with type label = ...`         | `S with type label = L.t`                        |
+| Strategy pattern                     | A function value                               | `Resample.strategy`, `Eval.predictor`            |
 
-module type TREE_MODEL = sig
-  include MODEL              (* "inherits" fit and predict *)
-  val depth : t -> int       (* and adds more *)
-end
-```
+## Possible extensions
+
+- Random forests, built on `Resample.bootstrap`.
+- Pruning, or a regression demo using `Metric.Variance` and `Learner.mean`.
