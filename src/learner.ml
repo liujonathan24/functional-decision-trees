@@ -50,10 +50,17 @@ module type S = sig
   type label
 
   val gain : parent:label list -> yes:label list -> no:label list -> float
-  val best_question : label Dataset.t -> (Question.t * float) option
+  val best_question :
+    ?questions:(label Dataset.t -> Question.t list) ->
+    label Dataset.t ->
+    (Question.t * float) option
 
   val train :
-    ?params:params -> leaf:(label list -> 'p) -> label Dataset.t -> 'p Tree.t
+    ?params:params ->
+    ?questions:(label Dataset.t -> Question.t list) ->
+    leaf:(label list -> 'p) ->
+    label Dataset.t ->
+    'p Tree.t
 end
 
 module Make (M : Metric.S) = struct
@@ -72,7 +79,8 @@ module Make (M : Metric.S) = struct
 
   (* Try each candidate question and keep the one with the largest gain.
      Skip a question if one side is empty. On a tie, keep the first one. *)
-  let best_question (d : label Dataset.t) : (Question.t * float) option =
+  let best_question ?(questions = Question.candidates) (d : label Dataset.t)
+      : (Question.t * float) option =
     let parent = Dataset.labels d in
     let consider best q =
       let answers_yes (e : label Dataset.example) = Question.ask q e.features in
@@ -87,11 +95,12 @@ module Make (M : Metric.S) = struct
         | Some (_, best_g) ->
             if g > best_g then Some (q, g) else best
     in
-    List.fold_left consider None (Question.candidates d)
+    List.fold_left consider None (questions d)
 
   (* [depth] is the number of questions above the current node. The root
      has depth 0. *)
-  let train ?(params = default_params) ~leaf (d : label Dataset.t) =
+  let train ?(params = default_params) ?(questions = Question.candidates) ~leaf
+      (d : label Dataset.t) =
     if Dataset.is_empty d then invalid_arg "Learner.train: empty dataset";
     let rec grow depth d =
       let labels = Dataset.labels d in
@@ -103,7 +112,7 @@ module Make (M : Metric.S) = struct
       if too_deep || Dataset.length d < params.min_samples_split then
         Tree.Leaf (leaf labels)
       else
-        match best_question d with
+        match best_question ~questions d with
         | None -> Tree.Leaf (leaf labels)
         | Some (q, g) ->
             if g < params.min_gain then Tree.Leaf (leaf labels)

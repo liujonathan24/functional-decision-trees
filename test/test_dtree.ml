@@ -180,7 +180,11 @@ let () =
       Eval.accuracy (Tree.predict tree) d =~ 1.0 && Tree.depth tree = 1);
   check "max_depth = 0 gives one leaf" (fun () ->
       let params = { Learner.default_params with max_depth = Some 0 } in
-      Gini_learner.train ~params ~leaf:Learner.majority (toy ()) = Leaf "b")
+      Gini_learner.train ~params ~leaf:Learner.majority (toy ()) = Leaf "b");
+  check "no questions to try gives one leaf" (fun () ->
+      let no_questions _ = [] in
+      Gini_learner.train ~questions:no_questions ~leaf:Learner.majority (toy ())
+      = Leaf "b")
 
 (* ---------- Eval ---------- *)
 
@@ -200,6 +204,85 @@ let () =
   check "mean_and_std" (fun () ->
       let m, s = Eval.mean_and_std [ 1.; 3. ] in
       m =~ 2. && s =~ 1.)
+
+(* ---------- Saving ---------- *)
+
+let () =
+  section "Saving";
+  check "tree: save then load gives the same tree" (fun () ->
+      let tree = Gini_learner.train ~leaf:Learner.majority (toy ()) in
+      let path = Filename.temp_file "dtree" ".txt" in
+      Tree.save Fun.id path tree;
+      let loaded = Tree.load Fun.id path in
+      Sys.remove path;
+      loaded = tree);
+  check "tree: exact floats and a category with a space" (fun () ->
+      let question = Question.Less_eq { feature = 0; threshold = 0.1 +. 0.2 } in
+      let inner = Question.Is { feature = 1; category = "dark red" } in
+      let tree =
+        Tree.Node
+          { question; yes = Leaf (1. /. 3.); no = Node { question = inner; yes = Leaf 1.; no = Leaf 2. } }
+      in
+      let lines = Tree.to_lines (Printf.sprintf "%.17g") tree in
+      Tree.of_lines float_of_string lines = (tree, []))
+
+(* ---------- Boost ---------- *)
+
+(* Twenty rows with label x * x, for regression. *)
+let squares () =
+  Dataset.of_list ~feature_names:[| "x" |]
+    (List.init 20 (fun i ->
+         let x = float_of_int i in
+         { Dataset.features = [| Num x |]; label = x *. x }))
+
+let () =
+  section "Boost";
+  check "0 rounds predicts the mean" (fun () ->
+      let model = Boost.train ~params:{ Boost.default_params with rounds = 0 } (squares ()) in
+      Boost.predict model [| Num 3. |] =~ Learner.mean (Dataset.labels (squares ())));
+  check "fits much better than the mean" (fun () ->
+      let d = squares () in
+      let mean = Learner.mean (Dataset.labels d) in
+      let model = Boost.train d in
+      Eval.mean_squared_error (Boost.predict model) d
+      < 0.01 *. Eval.mean_squared_error (fun _ -> mean) d);
+  check "save then load gives the same model" (fun () ->
+      let model = Boost.train (squares ()) in
+      let path = Filename.temp_file "boost" ".txt" in
+      Boost.save path model;
+      let loaded = Boost.load path in
+      Sys.remove path;
+      loaded = model)
+
+(* ---------- Forest ---------- *)
+
+let () =
+  section "Forest";
+  let params = { Forest.default_params with num_trees = 25; seed = Some 326 } in
+  check "train makes num_trees trees" (fun () ->
+      List.length (Forest.train ~params (toy ())) = 25);
+  check "fits the toy data" (fun () ->
+      let d = toy () in
+      let forest = Forest.train ~params d in
+      Eval.accuracy (Forest.predict forest) d =~ 1.0);
+  check "one feature per split: some trees ask about color first" (fun () ->
+      (* With both features, size always wins at the root. *)
+      let params = { params with features_per_split = Some 1 } in
+      let starts_with_color (tree : string Tree.t) =
+        match tree with
+        | Tree.Node { question = Question.Is _; _ } -> true
+        | _ -> false
+      in
+      List.exists starts_with_color (Forest.train ~params (toy ())));
+  check "same seed gives the same forest" (fun () ->
+      Forest.train ~params (toy ()) = Forest.train ~params (toy ()));
+  check "save then load gives the same forest" (fun () ->
+      let forest = Forest.train ~params (toy ()) in
+      let path = Filename.temp_file "forest" ".txt" in
+      Forest.save path forest;
+      let loaded = Forest.load path in
+      Sys.remove path;
+      loaded = forest)
 
 (* ---------- Summary ---------- *)
 

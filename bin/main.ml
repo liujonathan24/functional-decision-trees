@@ -1,5 +1,5 @@
-(* Demo: load a CSV, cross-validate a Gini tree, then print one tree
-   trained on all the data.
+(* Demo: load a CSV, cross-validate a Gini tree, print and save one tree
+   trained on all the data, then cross-validate a random forest.
 
    Usage: dune exec bin/main.exe -- data/toy.csv
    It fails with "TODO: ..." until the stubs in src/ are done. *)
@@ -34,4 +34,22 @@ let () =
   (* 5. Train on all the data and show the tree. *)
   let tree = Gini_learner.train ~params ~leaf:Learner.majority data in
   print_endline
-    (Tree.to_string (Some (Dataset.feature_names data)) Fun.id tree)
+    (Tree.to_string (Some (Dataset.feature_names data)) Fun.id tree);
+
+  (* 6. Save the tree to a file, then load it back. *)
+  let file = Filename.temp_file "tree" ".txt" in
+  Tree.save Fun.id file tree;
+  Printf.printf "\nSaved the tree to %s:\n" file;
+  List.iter print_endline (File.read_lines file);
+  let loaded = Tree.load Fun.id file in
+  Printf.printf "The loaded tree is the same: %b\n" (loaded = tree);
+
+  (* 7. Cross-validate a random forest: 100 trees that vote. *)
+  let forest_params = { Forest.default_params with seed = Some 326 } in
+  let fit_forest d = Forest.predict (Forest.train ~params:forest_params d) in
+  let forest_scores =
+    Eval.cross_validate ~strategy:(Resample.kfold (Some 326) 5) ~fit:fit_forest
+      ~score:Eval.accuracy data
+  in
+  let mean, std = Eval.mean_and_std forest_scores in
+  Printf.printf "\nrandom forest, 5-fold: %.3f +/- %.3f\n" mean std
