@@ -45,3 +45,36 @@ jobs:
             cat test-output.txt 2>/dev/null || echo "Tests did not run (see the Build step)."
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  lean:
+    name: Check Lean proofs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan (Lean version manager)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      # Fails on any Lean error, and also if a proof is left as "sorry".
+      - name: Build proofs
+        working-directory: lean
+        run: |
+          set -o pipefail
+          lake build 2>&1 | tee build-output.txt
+          if grep -q "sorry" build-output.txt; then
+            echo "::error::a proof is unfinished (sorry)"
+            exit 1
+          fi
+
+      - name: Write Lean results to the job summary
+        if: always()
+        working-directory: lean
+        run: |
+          {
+            echo "## Lean proofs"
+            echo '```'
+            cat build-output.txt 2>/dev/null || echo "Build did not run."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
