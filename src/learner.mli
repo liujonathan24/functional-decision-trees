@@ -12,8 +12,9 @@
 
     The algorithm (CART-style, greedy, top-down):
     + If a stop rule applies (see {!params}), make a [Leaf (leaf labels)].
-    + Else try each question from {!Question.candidates}, and keep the one
-      with the largest {!S.gain}.
+    + Else try each question from {!Question.candidates} (or from the
+      [questions] argument of {!S.train}), and keep the one with the
+      largest {!S.gain}.
     + If no question has [gain >= min_gain], make a leaf.
     + Else partition the rows with the question, train the two subtrees,
       and make a [Node]. *)
@@ -59,12 +60,24 @@ module type S = sig
       by their sizes:
       [I(parent) - (|yes| / |parent|) I(yes) - (|no| / |parent|) I(no)]. *)
 
-  val best_question : label Dataset.t -> (Question.t * float) option
-  (** The candidate question with the largest gain, and that gain. [None]
-      if no question cuts the data into two non-empty parts. *)
+  val best_question :
+    ?questions:(label Dataset.t -> Question.t list) ->
+    label Dataset.t ->
+    (Question.t * float) option
+  (** The question with the largest gain, and that gain. [None] if no
+      question cuts the data into two non-empty parts.
+      [questions d] lists the questions to try. The default is
+      {!Question.candidates}. *)
 
-  val train : ?params:params -> leaf:(label list -> 'p) -> label Dataset.t -> 'p Tree.t
-  (** Train a tree with the algorithm above.
+  val train :
+    ?params:params ->
+    ?questions:(label Dataset.t -> Question.t list) ->
+    leaf:(label list -> 'p) ->
+    label Dataset.t ->
+    'p Tree.t
+  (** Train a tree with the algorithm above. [questions] is called at each
+      node to list the questions to try there (default:
+      {!Question.candidates}). {!Forest} uses it to try only some features.
       @raise Invalid_argument if the dataset is empty. *)
 end
 

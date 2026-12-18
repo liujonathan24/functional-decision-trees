@@ -39,11 +39,14 @@ src/                  the library (dtree); each module has an .mli and an .ml
   dataset             rows, labels, and cheap views of a dataset
   metric              impurity metrics: Gini, entropy, misclassification, variance
   question            the test at an inner node, e.g. "size <= 2.5"
-  tree                the tree type and prediction
+  tree                the tree type, prediction, saving and loading
   learner             training, as a functor over the metric
   resample            train/test splits: holdout, k-fold, stratified, LOO, bootstrap
   eval                accuracy, MSE, cross-validation
-bin/main.ml           demo: load a CSV, cross-validate, print the tree
+  forest              random forest: trees on bootstrap samples and random features vote
+  boost               gradient boosting (the idea behind XGBoost): many small trees
+  file                read and write a file as a list of lines
+bin/main.ml           demo: cross-validate, print and save a tree, then a forest
 test/test_dtree.ml    tests
 data/toy.csv          small made-up fruit dataset
 ```
@@ -74,6 +77,41 @@ let fit d = Tree.predict (Gini_learner.train ~leaf:Learner.majority d)
 let scores =
   Eval.cross_validate ~strategy:(Resample.kfold None 5) ~fit ~score:Eval.accuracy data
 ```
+
+## Forests, boosting and saving
+
+The learner has no state of its own. What you save is the model it makes:
+a tree, or for a forest or boosting, a list of trees. Models are saved as plain text,
+one line for each node, so you can open the file and read it.
+
+```ocaml
+(* Fun.id turns string labels into text, and back. *)
+let tree = Gini_learner.train ~leaf:Learner.majority data
+let () = Tree.save Fun.id "tree.txt" tree
+let same_tree = Tree.load Fun.id "tree.txt"
+
+(* A random forest: 100 trees that vote. *)
+let forest = Forest.train data
+let acc = Eval.accuracy (Forest.predict forest) data
+let () = Forest.save "forest.txt" forest
+
+(* Boosting predicts a number, so the labels must be floats. *)
+let weights =
+  Dataset.map_labels float_of_string (Dataset.of_csv ~label:"weight_g" "data/toy.csv")
+
+let model = Boost.train weights
+let mse = Eval.mean_squared_error (Boost.predict model) weights
+let () = Boost.save "boost.txt" model
+```
+
+Each tree in a forest is trained on a bootstrap sample of the rows, and
+at each node it only tries questions about a few random features. The
+forest predicts the label that most trees predict.
+
+A boosted model is `base + tree 1 + ... + tree n`. Each new tree is
+trained on what the trees before it still get wrong. `Boost` does not
+extend `Learner`; it calls the learner once per tree and keeps the trees in
+a list.
 
 ## Design
 
@@ -108,8 +146,10 @@ We used the module system rather than OCaml's object system. Roughly:
 | Subclass overriding one method       | Functor that fills in the rest                 | `Metric.Of_classification (C) (L)`               |
 | Type parameter of a generic class    | `type label` + `with type label = ...`         | `S with type label = L.t`                        |
 | Strategy pattern                     | A function value                               | `Resample.strategy`, `Eval.predictor`            |
+| Object that holds other objects      | A record with a field of another module's type | `Boost.model` holds a `float Tree.t list`        |
 
 ## Possible extensions
 
-- Random forests, built on `Resample.bootstrap`.
-- Pruning, or a regression demo using `Metric.Variance` and `Learner.mean`.
+- Pruning.
+- The rest of XGBoost for `Boost`: penalties on leaf values and tree size,
+  and other loss functions.

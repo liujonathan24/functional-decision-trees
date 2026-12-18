@@ -36,3 +36,38 @@ val to_string : string array option -> ('p -> string) -> 'p t -> string
     one node per line, indented by depth. [show] prints a leaf payload.
     Pass [Some names] to print feature names, or [None] to print
     ["x0"], ["x1"], ... *)
+
+(** {1 Saving and loading}
+
+    A tree is saved as text, with one line for each node. A node's line
+    comes first, then the lines of its [yes] subtree, then the lines of its
+    [no] subtree. This is a tree with one question:
+    {v
+node 0 <= 2.5
+leaf a
+leaf b
+    v}
+    [show] turns a leaf payload into text, and [read] turns it back. For
+    string labels, both are [Fun.id]. *)
+
+val to_lines : ('p -> string) -> 'p t -> string list
+(** [to_lines show t] is the lines that describe [t]. *)
+
+val of_lines : (string -> 'p) -> string list -> 'p t * string list
+(** [of_lines read lines] reads one tree from the start of [lines]. The
+    result is the tree and the lines after it, so you can read several
+    trees from one list (see {!list_of_lines}).
+    @raise Failure if the lines do not describe a tree. *)
+
+val list_of_lines : (string -> 'p) -> string list -> 'p t list
+(** [list_of_lines read lines] reads trees one after the other until no
+    lines are left. {!Boost} and {!Forest} use it to load many trees from
+    one file.
+    @raise Failure if the lines do not describe a list of trees. *)
+
+val save : ('p -> string) -> string -> 'p t -> unit
+(** [save show path t] writes [t] to the file [path]. *)
+
+val load : (string -> 'p) -> string -> 'p t
+(** [load read path] reads a tree that {!save} wrote.
+    @raise Failure if the file does not hold exactly one tree. *)
